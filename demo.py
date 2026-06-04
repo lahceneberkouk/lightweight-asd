@@ -40,8 +40,7 @@ from torch.cuda.amp import autocast
 
 sys.path.insert(0, str(Path(__file__).parent))
 
-from model import LightweightTalkNet, StudentTalkNet
-from utils import get_device
+from model import LightweightTalkNet
 
 
 class FaceTracker:
@@ -190,13 +189,9 @@ class ActiveSpeakerDetector:
     
     def _load_model(self, checkpoint_path, model_type):
         """Load model from checkpoint."""
-        if model_type == 'student':
-            model = StudentTalkNet(n_mels=self.n_mels)
-        else:
-            model = LightweightTalkNet(
-                clip_frames=self.buffer_size,
-                n_mels=self.n_mels
-            )
+        model = LightweightTalkNet(
+            temporal_window=self.buffer_size,
+        )
         
         checkpoint = torch.load(checkpoint_path, map_location=self.device, weights_only=False)
         
@@ -420,7 +415,7 @@ class ActiveSpeakerDetector:
         """Run model inference on a face sequence and audio clip."""
         # Prepare video tensor
         video_tensor = torch.from_numpy(
-            np.stack(face_sequence)[:, 1]  # Get just the crops
+            np.stack([crop for _, crop in face_sequence])
         ).float().permute(0, 3, 1, 2) / 255.0  # T x 3 x H x W
         
         # Normalize
@@ -513,7 +508,7 @@ def parse_args():
     parser.add_argument('--checkpoint', type=str, required=True,
                        help='Model checkpoint path')
     parser.add_argument('--model_type', type=str, default='lightweight',
-                       choices=['lightweight', 'student'])
+                       choices=['lightweight'])
     
     # Output
     parser.add_argument('--output', type=str, default=None,

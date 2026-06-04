@@ -109,7 +109,7 @@ class LightweightTalkNet(nn.Module):
     def forward(
         self,
         face_crops: torch.Tensor,
-        audio_waveform: torch.Tensor,
+        audio_input: torch.Tensor,
         return_attention: bool = False,
     ) -> torch.Tensor | tuple[torch.Tensor, dict]:
         """
@@ -117,7 +117,7 @@ class LightweightTalkNet(nn.Module):
         
         Args:
             face_crops: (B, T, 3, 112, 112) face image crops
-            audio_waveform: (B, samples) raw audio waveform
+            audio_input: (B, samples) raw waveform or (B, T, n_mels, time) mel features
             return_attention: Whether to return attention weights
         
         Returns:
@@ -128,7 +128,10 @@ class LightweightTalkNet(nn.Module):
         visual_feat = self.visual_encoder(face_crops)  # (B, T, D)
         
         # Encode audio features
-        audio_feat = self.audio_encoder(audio_waveform)  # (B, T, D)
+        if audio_input.dim() == 4:
+            audio_feat = self.audio_encoder.forward_from_mel(audio_input)  # (B, T, D)
+        else:
+            audio_feat = self.audio_encoder(audio_input)  # (B, T, D)
         
         # Bidirectional cross-modal attention
         if return_attention:
@@ -153,14 +156,14 @@ class LightweightTalkNet(nn.Module):
     def get_attention_maps(
         self,
         face_crops: torch.Tensor,
-        audio_waveform: torch.Tensor,
+        audio_input: torch.Tensor,
     ) -> dict:
         """
         Extract attention maps for visualization.
         
         Args:
             face_crops: (B, T, 3, 112, 112)
-            audio_waveform: (B, samples)
+            audio_input: (B, samples) or (B, T, n_mels, time)
         
         Returns:
             attention_info: dict with all attention weights
@@ -168,7 +171,7 @@ class LightweightTalkNet(nn.Module):
         self.eval()
         with torch.no_grad():
             _, attention_info = self.forward(
-                face_crops, audio_waveform, return_attention=True
+                face_crops, audio_input, return_attention=True
             )
         return attention_info
     
