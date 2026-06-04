@@ -178,23 +178,18 @@ def train_epoch(
     
     for batch_idx, batch in enumerate(train_loader):
         face_crops = batch['face_crops'].to(device)       # (B, T, 3, 112, 112)
-        audio_feats = batch['audio_feat'].to(device)       # (B, T, 80, time)
+        audio_feats = batch['audio_feat'].to(device)       # waveform or mel features
         labels = batch['label'].to(device)                  # (B, 1)
-        
-        # Convert audio features to waveform (placeholder)
-        # In practice, audio_feats would be raw waveforms
-        # For pre-computed mel features, we need a different audio encoder path
-        B = audio_feats.shape[0]
-        dummy_waveform = torch.randn(B, args.temporal_window * 16000).to(device)
+        B = face_crops.shape[0]
         
         optimizer.zero_grad()
         
         if args.amp:
             with autocast():
-                logits = model(face_crops, dummy_waveform)
+                logits = model(face_crops, audio_feats)
                 loss_dict = criterion(logits, labels)
         else:
-            logits = model(face_crops, dummy_waveform)
+            logits = model(face_crops, audio_feats)
             loss_dict = criterion(logits, labels)
         
         loss = loss_dict['total']
@@ -249,11 +244,8 @@ def evaluate(
         audio_feats = batch['audio_feat'].to(device)
         labels = batch['label']
         
-        B = audio_feats.shape[0]
-        dummy_waveform = torch.randn(B, args.temporal_window * 16000).to(device)
-        
         with autocast():
-            logits = model(face_crops, dummy_waveform)
+            logits = model(face_crops, audio_feats)
         
         probs = torch.sigmoid(logits).cpu().numpy()
         

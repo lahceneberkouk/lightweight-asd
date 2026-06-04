@@ -79,11 +79,8 @@ def evaluate_model(model, val_loader, device, args):
         audio_feats = batch['audio_feat'].to(device)
         labels = batch['label']
         
-        B = audio_feats.shape[0]
-        dummy_waveform = torch.randn(B, args.temporal_window * 16000).to(device)
-        
         with autocast():
-            logits = model(face_crops, dummy_waveform)
+            logits = model(face_crops, audio_feats)
         
         probs = torch.sigmoid(logits).cpu().numpy()
         
@@ -157,8 +154,8 @@ def main():
     print(f"\n[Model] Loading checkpoint: {args.checkpoint}")
     checkpoint = torch.load(args.checkpoint, map_location=device)
     
-    # Build model with default config (adjust if needed)
-    model = build_model().to(device)
+    # Build model using requested temporal window
+    model = build_model({'temporal_window': args.temporal_window}).to(device)
     model.load_state_dict(checkpoint['model_state_dict'])
     print(f"  Loaded from epoch {checkpoint.get('epoch', 'unknown')}")
     

@@ -13,6 +13,24 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 
+class DiceLoss(nn.Module):
+    """Dice loss for binary classification with logits input."""
+
+    def __init__(self, smooth: float = 1.0):
+        super().__init__()
+        self.smooth = smooth
+
+    def forward(self, pred: torch.Tensor, target: torch.Tensor) -> torch.Tensor:
+        pred_prob = torch.sigmoid(pred)
+        pred_flat = pred_prob.view(-1)
+        target_flat = target.view(-1).float()
+
+        intersection = (pred_flat * target_flat).sum()
+        union = pred_flat.sum() + target_flat.sum()
+        dice = (2.0 * intersection + self.smooth) / (union + self.smooth)
+        return 1.0 - dice
+
+
 class SyncNetLoss(nn.Module):
     """
     Contrastive loss for audio-visual synchronization.
@@ -181,59 +199,24 @@ class LabelSmoothingBCE(nn.Module):
 
 class CombinedLoss(nn.Module):
     """
-    Combined loss for active speaker detection.
-    
-    Combines BCE with auxiliary SyncNet-style loss for better
-    audio-visual alignment.
-    
-    Args:
-        bce_weight: Weight for BCE loss
-        sync_weight: Weight for sync loss
+    Combined BCE + Dice loss.
     """
-    def __init__(self, bce_weight=1.0, sync_weight=0.3):
+    def __init__(self, lambda_dice: float = 0.5, bce_pos_weight: float = 1.86):
         super().__init__()
-        self.bce_weight = bce_weight
-        self.sync_weight = sync_weight
-        self.bce = nn.BCELoss()
-        self.sync_loss = SyncNetLoss(margin=0.5)
-    
-    def forward(self, clip_pred, labels, vis_feat=None, aud_feat=None):
-        """
-        Args:
-            clip_pred: Clip-level predictions (B,)
-            labels: Ground truth (B,)
-            vis_feat: Optional visual features for sync loss
-            aud_feat: Optional audio features for sync loss
-        
-        Returns:
-            total_loss: scalar
-            loss_dict: dict of individual losses
-        """
-        clip_pred = torch.clamp(clip_pred, min=1e-7, max=1 - 1e-7)
-        
-        # BCE loss
-        bce_loss = self.bce(clip_pred, labels)
-        
-        loss_dict = {
-            'bce': bce_loss.item(),
-            'sync': 0.0,
-            'total': 0.0
+        self.lambda_dice = lambda_dice
+        self.bce_criterion = nn.BCEWithLogitsLoss(
+            pos_weight=torch.tensor([bce_pos_weight], dtype=torch.float32)
+        )
+        self.dice_criterion = DiceLoss(smooth=1.0)
+
+    def forward(self, pred: torch.Tensor, target: torch.Tensor) -> dict:
+        target = target.float()
+        bce_loss = self.bce_criterion(pred, target)
+        dice_loss = self.dice_criterion(pred, target)
+        total_loss = bce_loss + self.lambda_dice * dice_loss
+
+        return {
+            "total": total_loss,
+            "bce": bce_loss.detach(),
+            "dice": dice_loss.detach(),
         }
-        
-        total_loss = self.bce_weight * bce_loss
-        
-        # Sync loss (optional)
-        if vis_feat is not None and aud_feat is not None:
-            # Use mean over time for visual features
-            if vis_feat.dim() == 3:
-                vis_feat = vis_feat.mean(dim=1)
-            
-            # Expand audio to match batch if needed
-            if aud_feat.dim() == 2 and vis_feat.shape[0] == aud_feat.shape[0]:
-                sync_loss = self.sync_loss(vis_feat, aud_feat, labels)
-                loss_dict['sync'] = sync_loss.item()
-                total_loss += self.sync_weight * sync_loss
-        
-        loss_dict['total'] = total_loss.item()
-        
-        return total_loss, loss_dict
