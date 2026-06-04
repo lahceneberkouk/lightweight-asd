@@ -130,8 +130,18 @@ class LightweightTalkNet(nn.Module):
         # Encode audio features
         if audio_input.dim() == 4:
             audio_feat = self.audio_encoder.forward_from_mel(audio_input)  # (B, T, D)
-        else:
+        elif audio_input.dim() == 2:
             audio_feat = self.audio_encoder(audio_input)  # (B, T, D)
+        elif audio_input.dim() == 3:
+            # Single mel map per sample: (B, n_mels, time) -> (B, T, n_mels, time)
+            audio_input = audio_input.unsqueeze(1).repeat(1, self.temporal_window, 1, 1)
+            audio_feat = self.audio_encoder.forward_from_mel(audio_input)  # (B, T, D)
+        else:
+            raise ValueError(
+                f"Unsupported audio_input shape {tuple(audio_input.shape)}. "
+                "Expected raw waveform (B, samples) or mel features "
+                "(B, T, n_mels, time)/(B, n_mels, time)."
+            )
         
         # Bidirectional cross-modal attention
         if return_attention:

@@ -204,14 +204,14 @@ class CombinedLoss(nn.Module):
     def __init__(self, lambda_dice: float = 0.5, bce_pos_weight: float = 1.86):
         super().__init__()
         self.lambda_dice = lambda_dice
-        self.register_buffer("pos_weight", torch.tensor([bce_pos_weight], dtype=torch.float32))
+        self.bce_criterion = nn.BCEWithLogitsLoss(
+            pos_weight=torch.tensor([bce_pos_weight], dtype=torch.float32)
+        )
         self.dice_criterion = DiceLoss(smooth=1.0)
 
     def forward(self, pred: torch.Tensor, target: torch.Tensor) -> dict:
         target = target.float()
-        bce_loss = F.binary_cross_entropy_with_logits(
-            pred, target, pos_weight=self.pos_weight
-        )
+        bce_loss = self.bce_criterion(pred, target)
         dice_loss = self.dice_criterion(pred, target)
         total_loss = bce_loss + self.lambda_dice * dice_loss
 
