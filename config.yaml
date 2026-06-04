@@ -1,0 +1,88 @@
+# LightweightTalkNet Configuration
+# 
+# This config file contains all hyperparameters and settings for the model,
+# training, and deployment pipeline.
+
+# =============================================================================
+# Model Architecture
+# =============================================================================
+model:
+  feature_dim: 512              # Feature dimension for all components
+  temporal_window: 5            # Number of temporal frames (T)
+  attention_heads: 4            # Number of attention heads
+  gru_hidden_dim: 512           # Bi-GRU hidden dimension
+  gru_layers: 2                 # Number of Bi-GRU layers
+  dropout: 0.3                  # Dropout rate
+  pretrained_visual: true       # Use ImageNet-pretrained visual encoder
+
+# =============================================================================
+# Training
+# =============================================================================
+training:
+  epochs: 50                    # Number of training epochs
+  batch_size: 32                # Batch size (4 for Colab T4, 32 for A100)
+  learning_rate: 1.0e-4         # AdamW learning rate
+  weight_decay: 1.0e-2          # AdamW weight decay
+  warmup_epochs: 2              # Warmup before cosine annealing
+  lambda_dice: 0.5              # Dice loss weight
+  bce_pos_weight: 1.86          # BCE positive class weight (65/35)
+  grad_clip: 1.0                # Gradient clipping max norm
+  amp: true                     # Automatic Mixed Precision (FP16)
+  balance_classes: true         # Balance speaking/non-speaking samples
+  seed: 42                      # Random seed
+  
+  # Colab T4 constraints (uncomment for Colab)
+  # batch_size: 4
+  # epochs: 1                    # 12-hour limit
+
+# =============================================================================
+# Data
+# =============================================================================
+data:
+  root: "./data/ava_preprocessed"  # Preprocessed data directory
+  temporal_window: 5              # Must match model.temporal_window
+  num_workers: 4                  # Data loading workers
+  pin_memory: true                # Pin memory for GPU transfer
+
+# =============================================================================
+# Evaluation
+# =============================================================================
+evaluation:
+  threshold: 0.5                  # Classification threshold
+  save_attention: false           # Save attention visualizations
+  output_dir: "./eval_results"    # Evaluation output directory
+
+# =============================================================================
+# Export
+# =============================================================================
+export:
+  onnx:
+    opset: 14                   # ONNX opset version
+    dynamic_axes: true          # Dynamic batch size
+    simplify: true              # Simplify ONNX graph
+  
+  tensorrt:
+    fp16: true                  # FP16 precision
+    workspace_mb: 4096          # Workspace size
+
+# =============================================================================
+# Deployment
+# =============================================================================
+deployment:
+  backend: "onnx"               # onnx, pytorch, or tensorrt
+  threshold: 0.5                # Speaking detection threshold
+  smooth_window: 3              # Temporal smoothing (frames)
+  attention_overlay: false      # Attention visualization (+2.3ms)
+  resolution: "720p"            # Processing resolution
+
+# =============================================================================
+# Hardware-specific settings
+# =============================================================================
+hardware:
+  # RTX 4060 Laptop (CachyOS)
+  device: "cuda"
+  cudnn_benchmark: false        # Set true for fixed input sizes
+  
+  # For CPU-only inference (not recommended)
+  # device: "cpu"
+  # Note: ~312ms per frame, insufficient for real-time
